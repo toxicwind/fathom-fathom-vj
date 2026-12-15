@@ -1,0 +1,24 @@
+{
+  "id": "space.fathom.mmvj",
+  "version": "2.0.0",
+  "vendor": "Fathom",
+  "type": "web",
+  "main": "index.html",
+  "title": "Fathom VJ",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "bgColor": "#000000",
+  "resolution": "1920x1080",
+  "handlesRelaunch": true,
+  "requiredACG": [],
+  "requiredPermissions": [
+    "networking",
+    "audio.operation",
+    "media.operation",
+    "bluetooth2.operation",
+    "bluetooth2.query"
+  ],
+  "accessibility": {
+    "supportsAudioGuidance": false
+  }
+}
