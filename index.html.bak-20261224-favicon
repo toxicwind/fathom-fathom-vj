@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Fathom VJ</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body { margin: 0; background: #000; overflow: hidden; }
+    canvas { display: block; }
+    #status { position: absolute; top: 10px; left: 10px; color: #fff; font-family: monospace; font-size: 12px; z-index: 10; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <div id="status">Fathom VJ - Waiting for Bluetooth audio...</div>
+  <canvas id="visualizer"></canvas>
+
+  <!-- webOSTV.js must be loaded first for window.webOS.service -->
+  <script src="webOSTVjs-1.2.4/webOSTV.js"></script>
+  <script src="js/bt-fathom-sink.js"></script>
+  <script>
+    // Simple Fathom VJ visualizer using Web Audio API
+    const canvas = document.getElementById('visualizer');
+    const ctx = canvas.getContext('2d');
+    const statusEl = document.getElementById('status');
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    let fathomAudioCtx, fathomAnalyser, btBridge, animationId;
+
+    function drawVisualizer() {
+      if (!fathomAnalyser) return;
+      const bufferLength = fathomAnalyser.frequencyBinCount;
+      const dataArray = new Uint8Array(bufferLength);
+      fathomAnalyser.getByteFrequencyData(dataArray);
+
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const barWidth = (canvas.width / bufferLength) * 2.5;
+      let x = 0;
+      for (let i = 0; i < bufferLength; i++) {
+        const barHeight = (dataArray[i] / 255) * canvas.height * 0.8;
+        const hue = (i / bufferLength) * 360;
+        ctx.fillStyle = `hsl(${hue}, 100%, 50%)`;
+        ctx.fillRect(x, canvas.height - barHeight, barWidth, barHeight);
+        x += barWidth + 1;
+      }
+      animationId = requestAnimationFrame(drawVisualizer);
+    }
+
+    async function initFathomVJ() {
+      try {
+        // Initialize Web Audio Context
+        fathomAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        fathomAnalyser = fathomAudioCtx.createAnalyser();
+        fathomAnalyser.fftSize = 2048;
+        fathomAnalyser.smoothingTimeConstant = 0.8;
+
+        // Create Bluetooth bridge
+        btBridge = new WebOSBluetoothFathomBridge(fathomAudioCtx, fathomAnalyser);
+
+        // Start listening for phone Bluetooth connection & bind A2DP audio immediately
+        await btBridge.initBluetoothSink((device) => {
+          console.log("Phone connected via Bluetooth A2DP:", device.name || device.address);
+          statusEl.textContent = `Connected: ${device.name || device.address}`;
+        });
+
+        // Also attempt immediate capture if phone is already paired/streaming before app launch
+        try {
+          await btBridge.attachAudioCapture();
+          statusEl.textContent = "Bluetooth audio captured - visualizing";
+        } catch (err) {
+          console.warn("[BT-Fathom] Waiting for BT audio stream:", err.message);
+          statusEl.textContent = "Waiting for Bluetooth audio...";
+        }
+
+        // Start visualizer
+        drawVisualizer();
+
+      } catch (err) {
+        console.error("Fathom VJ init error:", err);
+        statusEl.textContent = "Error: " + err.message;
+      }
+    }
+
+    window.addEventListener("load", async () => {
+      await initFathomVJ();
+    });
+
+    // Cleanup on unload
+    window.addEventListener("beforeunload", () => {
+      if (animationId) cancelAnimationFrame(animationId);
+      if (btBridge && btBridge.stream) {
+        btBridge.stream.getTracks().forEach(t => t.stop());
+      }
+    });
+  </script>
+</body>
+</html>
